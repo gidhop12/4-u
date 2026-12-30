@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>для тебя 🌸</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: #030305;
+      color: #ffffff;
+      font-family: "Courier New", Courier, monospace;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+
+    #top-title {
+      position: fixed;
+      top: 8%;
+      font-size: 20px;
+      letter-spacing: 1.5px;
+      color: #f5f5f7;
+      text-shadow: 0 0 10px rgba(255, 105, 180, 0.4);
+      z-index: 10;
+      opacity: 0;
+      transition: opacity 1s ease;
+    }
+
+    #top-title.visible {
+      opacity: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #replay-hint {
+      position: fixed;
+      bottom: 7%;
+      font-size: 13px;
+      color: #777;
+      opacity: 0;
+      transition: opacity 0.8s ease;
+      pointer-events: none;
+    }
+
+    #replay-hint.visible {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="top-title">для тебя:</div>
+  <canvas id="flowerCanvas"></canvas>
+  <div id="replay-hint">нажми на экран, чтобы повторить</div>
+
+  <script>
+    const canvas = document.getElementById('flowerCanvas');
+    const ctx = canvas.getContext('2d');
+    const titleEl = document.getElementById('top-title');
+    const hintEl = document.getElementById('replay-hint');
+
+    let width, height;
+    let points = [];
+    let particles = [];
+    let startTime = null;
+    let isDissolving = false;
+
+    // Фразы с комплиментами, из которых состоит 3D-цветок
+    const PHRASE = "самая милая • твоя улыбка • ты невероятная • с тобой тепло • ты лучшая • ";
+
+    function resize() {
+      const dpr = window.devicePixelRatio || 1;
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    function initFlower() {
+      points = [];
+      particles = [];
+      isDissolving = false;
+      startTime = performance.now();
+      titleEl.classList.add('visible');
+      hintEl.classList.remove('visible');
+
+      const layers = [
+        { petals: 5, radius: 1.05, zOffset: 0.15, tiltBase: 0.65, uSteps: 14, vSteps: 22, phase: 0 },
+        { petals: 5, radius: 0.82, zOffset: 0.05, tiltBase: 0.45, uSteps: 12, vSteps: 18, phase: Math.PI / 5 },
+        { petals: 5, radius: 0.56, zOffset: -0.05, tiltBase: 0.25, uSteps: 10, vSteps: 15, phase: 0.2 }
+      ];
+
+      let charIndex = 0;
+
+      layers.forEach((layer, lIdx) => {
+        for (let p = 0; p < layer.petals; p++) {
+          const baseAngle = (p / layer.petals) * Math.PI * 2 + layer.phase;
+
+          for (let ui = 1; ui <= layer.uSteps; ui++) {
+            const u = ui / layer.uSteps;
+            for (let vi = 0; vi < layer.vSteps; vi++) {
+              const v = (vi / (layer.vSteps - 1)) * 2 - 1;
+
+              const petalWidth = Math.sin(u * Math.PI) * 0.48 * (1 - 0.15 * u);
+              const localAngle = baseAngle + v * petalWidth;
+
+              const r = u * layer.radius;
+              const cupHeight = Math.pow(u, 1.7) * layer.tiltBase - Math.pow(v, 2) * 0.08 * u;
+
+              const x3d = Math.cos(localAngle) * r;
+              const y3d = Math.sin(localAngle) * r;
+              const z3d = cupHeight + layer.zOffset;
+
+              const shade = Math.max(0.25, Math.min(1, 0.55 + 0.45 * u - 0.25 * Math.abs(v) + (2 - lIdx) * 0.08));
+
+              const ch = PHRASE[charIndex % PHRASE.length];
+              charIndex++;
+
+              if (ch !== ' ') {
+                points.push({
+                  x3d,
+                  y3d,
+                  z3d,
+                  u,
+                  shade,
+                  ch,
+                  isCenter: false
+                });
+              }
+            }
+          }
+        }
+      });
+
+      for (let i = 0; i < 45; i++) {
+        const angle = i * 2.39996;
+        const rad = Math.sqrt(i / 45) * 0.16;
+        points.push({
+          x3d: Math.cos(angle) * rad,
+          y3d: Math.sin(angle) * rad,
+          z3d: -0.1,
+          u: 0.05,
+          shade: 1.0,
+          ch: i % 2 === 0 ? '*' : '•',
+          isCenter: true
+        });
+      }
+    }
+
+    function triggerDissolve(projectedPoints) {
+      isDissolving = true;
+      particles = projectedPoints.map(pt => ({
+        x: pt.sx,
+        y: pt.sy,
+        vx: (Math.random() - 0.5) * 1.4,
+        vy: -Math.random() * 1.6 - 0.3,
+        alpha: pt.alpha,
+        color: pt.color,
+        ch: pt.ch,
+        phase: Math.random() * Math.PI * 2
+      }));
+    }
+
+    function render(now) {
+      if (!startTime) startTime = now;
+      const elapsed = (now - startTime) / 1000;
+
+      ctx.fillStyle = 'rgba(3, 3, 5, 0.85)';
+      ctx.fillRect(0, 0, width, height);
+
+      const scale = Math.min(width, height) * 0.36;
+      const centerX = width / 2;
+      const centerY = height / 2 + 15;
+
+      const bloom = Math.min(1, elapsed / 3.5);
+      const easeBloom = 1 - Math.pow(1 - bloom, 3);
+
+      const rotZ = elapsed * 0.28;
+      const tiltX = 0.52;
+
+      const cosZ = Math.cos(rotZ);
+      const sinZ = Math.sin(rotZ);
+      const cosX = Math.cos(tiltX);
+      const sinX = Math.sin(tiltX);
+
+      if (elapsed < 10.5) {
+        const projected = [];
+
+        for (let i = 0; i < points.length; i++) {
+          const p = points[i];
+
+          const currentScale = easeBloom;
+          const x = p.x3d * currentScale;
+          const y = p.y3d * currentScale;
+          const z = p.z3d * (0.3 + 0.7 * easeBloom);
+
+          const rx = x * cosZ - y * sinZ;
+          const ry = x * sinZ + y * cosZ;
+
+          const ry2 = ry * cosX - z * sinX;
+          const rz2 = ry * sinX + z * cosX;
+
+          const fov = 2.6;
+          const depth = fov / (fov + rz2);
+          const sx = centerX + rx * scale * depth;
+          const sy = centerY + ry2 * scale * depth;
+
+          let color;
+          if (p.isCenter) {
+            color = `rgba(255, 220, 130, ${easeBloom})`;
+          } else {
+            const rCol = Math.round(180 + 75 * p.shade);
+            const gCol = Math.round(25 + 145 * Math.pow(p.shade, 1.8));
+            const bCol = Math.round(100 + 135 * Math.pow(p.shade, 1.4));
+            color = `rgba(${rCol}, ${gCol}, ${bCol}, ${easeBloom})`;
+          }
+
+          projected.push({
+            sx,
+            sy,
+            rz2,
+            color,
+            ch: p.ch,
+            alpha: easeBloom
+          });
+        }
+
+        projected.sort((a, b) => b.rz2 - a.rz2);
+
+        const fontSize = Math.max(9, Math.round(scale / 22));
+        ctx.font = `bold ${fontSize}px "Courier New", monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        for (let i = 0; i < projected.length; i++) {
+          const pt = projected[i];
+          ctx.fillStyle = pt.color;
+          ctx.fillText(pt.ch, pt.sx, pt.sy);
+        }
+
+        if (elapsed >= 10.2 && !isDissolving) {
+          triggerDissolve(projected);
+        }
+      } else {
+        const fontSize = Math.max(9, Math.round(scale / 22));
+        ctx.font = `bold ${fontSize}px "Courier New", monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        let aliveCount = 0;
+
+        for (let i = 0; i < particles.length; i++) {
+          const pt = particles[i];
+          if (pt.alpha <= 0.01) continue;
+          aliveCount++;
+
+          pt.x += pt.vx + Math.sin(elapsed * 3 + pt.phase) * 0.4;
+          pt.y += pt.vy;
+          pt.alpha -= 0.008;
+
+          ctx.globalAlpha = Math.max(0, pt.alpha);
+          ctx.fillStyle = pt.color;
+          ctx.fillText(pt.ch, pt.x, pt.y);
+        }
+        ctx.globalAlpha = 1;
+
+        if (aliveCount === 0) {
+          hintEl.classList.add('visible');
+        }
+      }
+
+      requestAnimationFrame(render);
+    }
+
+    document.body.addEventListener('click', () => {
+      if (isDissolving) {
+        initFlower();
+      }
+    });
+
+    initFlower();
+    requestAnimationFrame(render);
+  </script>
+</body>
+</html>
