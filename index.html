@@ -3,149 +3,305 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>для тебя 🌸</title>
+  <title>для тебя:</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: #020204; color: #fff; overflow: hidden; height: 100vh; width: 100vw;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      display: flex; align-items: center; justify-content: center; user-select: none;
+      background: #000000;
+      color: #ffffff;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "Courier New", Courier, monospace;
+      user-select: none;
     }
     #title {
-      position: fixed; top: 7%; font-size: 22px; font-weight: 500; letter-spacing: 1px;
-      text-shadow: 0 0 14px rgba(255, 65, 140, 0.7); z-index: 10;
+      position: fixed;
+      top: 11%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 20px;
+      font-weight: 400;
+      color: #e8e8ec;
+      letter-spacing: 0.5px;
+      z-index: 10;
     }
-    canvas { display: block; width: 100vw; height: 100vh; }
-    #hint {
-      position: fixed; bottom: 6%; font-size: 13px; color: #666;
-      opacity: 0; transition: opacity 0.8s; pointer-events: none;
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
     }
-    #hint.show { opacity: 1; }
   </style>
 </head>
 <body>
   <div id="title">для тебя:</div>
   <canvas id="c"></canvas>
-  <div id="hint">нажми на экран, чтобы повторить</div>
+
   <script>
-    const c = document.getElementById('c'), ctx = c.getContext('2d'), hint = document.getElementById('hint');
-    let w, h, pts = [], parts = [], t0 = null, dead = false;
-    const WORD = "САМАЯ МИЛАЯ • ТВОЯ УЛЫБКА • ТЫ ЛУЧШАЯ • РЯДОМ ТЕПЛО • ";
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+
+    let w, h, cols, rows, cellW, cellH;
+    const WORD = "самая милая • твоя улыбка • ты лучшая • рядом тепло • ";
 
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = window.innerWidth; h = window.innerHeight;
-      c.width = w * dpr; c.height = h * dpr;
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Сетка символов 1-в-1 как в терминале на видео
+      const targetSize = Math.max(7, Math.min(w, h) / 48);
+      cellW = targetSize * 0.68;
+      cellH = targetSize * 1.05;
+      cols = Math.floor(w / cellW);
+      rows = Math.floor(h / cellH);
     }
+
     window.addEventListener('resize', resize);
     resize();
 
-    function init() {
-      pts = []; parts = []; dead = false; t0 = performance.now();
-      hint.classList.remove('show');
-      const tiers = [
-        [9, 1.25, 0.18, 0.42, 0.08, 22, 26, 0.0],
-        [8, 1.08, 0.10, 0.52, 0.07, 20, 24, 0.4],
-        [7, 0.90, 0.02, 0.62, 0.06, 18, 22, 0.85],
-        [6, 0.72, -0.06, 0.70, 0.05, 16, 20, 1.3],
-        [5, 0.54, -0.14, 0.78, 0.04, 14, 18, 1.75],
-        [5, 0.36, -0.22, 0.85, 0.03, 12, 15, 2.2]
-      ];
-      tiers.forEach(([pet, rM, zB, cup, wv, uS, vS, ph], idx) => {
-        for (let p = 0; p < pet; p++) {
-          const bA = (p / pet) * Math.PI * 2 + ph;
-          for (let ui = 1; ui <= uS; ui++) {
-            const u = ui / uS, hw = Math.pow(Math.sin(u * Math.PI * 0.85), 0.65) * 0.64;
-            for (let vi = 0; vi < vS; vi++) {
-              const v = (vi / (vS - 1)) * 2 - 1;
-              if (u > 0.82 && Math.abs(v) > Math.sqrt(Math.max(0, 1 - Math.pow((u - 0.82) / 0.18, 2)))) continue;
-              const rf = Math.sin(v * Math.PI * 2.5 + idx) * wv * Math.pow(u, 1.3);
-              const ang = bA + v * hw, r = u * rM;
-              const z = zB + Math.pow(u, 1.55) * cup - Math.pow(v, 2) * 0.14 * u + rf;
-              const sh = Math.max(0.15, Math.min(1, Math.pow(u, 1.3) * 0.72 + (1 - Math.abs(v) * 0.55) * 0.28 + (rf / (wv || 1)) * 0.18));
-              pts.push({ x: Math.cos(ang) * r, y: Math.sin(ang) * r, z, sh, mid: false });
+    // Слои лепестков: [количество_лепестков, масштаб_радиуса, наклон_слоя, смещение_угла]
+    const LAYERS = [
+      [5, 0.42, 0.22, 0.10],
+      [6, 0.62, 0.34, 0.52],
+      [7, 0.82, 0.46, 0.20],
+      [8, 1.00, 0.58, 0.65],
+      [8, 1.15, 0.70, 0.30]
+    ];
+
+    function ease(x) {
+      const c = Math.max(0, Math.min(1, x));
+      return 1 - Math.pow(1 - c, 3);
+    }
+
+    // Оригинальная функция изгиба лепестка (curl) с видео
+    function curl(layer, bloom) {
+      return (0.18 + layer * 0.11) * (0.25 + 0.75 * bloom);
+    }
+
+    // Оригинальная функция построения 3D-точки и нормали лепестка (petal)
+    function petal(layer, i, u, v, bloom) {
+      const [k, rScale, layerTilt, phase] = LAYERS[layer];
+      const phi = (2 * Math.PI * i) / k + phase;
+      const length = (0.45 + 0.55 * bloom) * rScale;
+
+      const width = Math.sin(u * Math.PI) * 0.68 * (0.4 + 0.6 * bloom);
+      const a = phi + v * width;
+
+      const cVal = curl(layer, bloom);
+      const r = u * length * (1 - 0.18 * Math.pow(u, 2) * cVal);
+
+      // Чашеобразный подъём и подворот лепестка
+      const cup = Math.pow(u, 1.45) * (0.85 - layerTilt * 0.45) * (0.3 + 0.7 * bloom);
+      const edgeCurl = Math.pow(Math.abs(v), 2.2) * 0.14 * u;
+      const ruffle = Math.sin(v * Math.PI * 2 + layer) * 0.035 * u * bloom;
+
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r;
+      const z = cup - edgeCurl + ruffle - layer * 0.04;
+
+      // Приближённая нормаль для расчёта светотени
+      const nx = Math.cos(a) * (0.55 - u * 0.3) - Math.sin(a) * v * 0.45;
+      const ny = Math.sin(a) * (0.55 - u * 0.3) + Math.cos(a) * v * 0.45;
+      const nz = 0.65 + (1 - u) * 0.35;
+      const nLen = Math.hypot(nx, ny, nz) || 1;
+
+      return {
+        p: [x, y, z],
+        n: [nx / nLen, ny / nLen, nz / nLen]
+      };
+    }
+
+    // Оригинальная функция освещения (shade) с видео
+    function shade(normal) {
+      const lx = -0.45, ly = -0.70, lz = 0.55;
+      const lLen = Math.hypot(lx, ly, lz);
+      const dot = (normal[0] * lx + normal[1] * ly + normal[2] * lz) / lLen;
+      const diffuse = Math.max(0.0, dot);
+      const rim = Math.pow(1 - Math.abs(normal[2]), 2) * 0.38;
+      return Math.min(1.0, 0.14 + 0.76 * diffuse + rim);
+    }
+
+    // Проекция 3D в 2D экранные координаты (project)
+    function project(p, yaw) {
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const x1 = p[0] * cy - p[1] * sy;
+      const y1 = p[0] * sy + p[1] * cy;
+      const z1 = p[2];
+
+      // Наклон камеры сверху-сбоку (как на видео)
+      const pitch = 0.64;
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const y2 = y1 * sp - z1 * cp;
+      const z2 = y1 * cp + z1 * sp;
+
+      const scale = Math.min(cols * cellW, rows * cellH) * 0.42;
+      const fov = 2.6;
+      const per = fov / (fov + z2);
+
+      const sx = w / 2 + x1 * scale * per;
+      const sy = h / 2 + 22 + y2 * scale * per;
+
+      return {
+        x: Math.round(sx / cellW),
+        y: Math.round(sy / cellH),
+        depth: z2
+      };
+    }
+
+    // Палитра нежно-розовых и малиновых оттенков (pink) с видео
+    function pink(s) {
+      const r = Math.round(55 + 200 * Math.pow(s, 0.85));
+      const g = Math.round(6 + 135 * Math.pow(s, 2.2));
+      const b = Math.round(35 + 155 * Math.pow(s, 1.35));
+      return `rgb(${r}, ${g}, ${b})`;
+    }
+
+    let particles = [];
+    let dissolveInitialized = false;
+    let startTime = performance.now();
+
+    function renderFlower(t) {
+      const bloom = ease((t - 0.5) / 4.3);
+      const yaw = t * 0.45;
+
+      const zbuf = new Float32Array(cols * rows);
+      zbuf.fill(Infinity);
+      const charGrid = new Array(cols * rows);
+      const colorGrid = new Array(cols * rows);
+      const shadeGrid = new Float32Array(cols * rows);
+
+      const uSteps = 26;
+      const vSteps = 32;
+
+      for (let layer = 0; layer < LAYERS.length; layer++) {
+        const k = LAYERS[layer][0];
+        for (let i = 0; i < k; i++) {
+          for (let ui = 1; ui <= uSteps; ui++) {
+            const u = ui / uSteps;
+            for (let vi = 0; vi < vSteps; vi++) {
+              const v = (vi / (vSteps - 1)) * 2 - 1;
+              const { p, n } = petal(layer, i, u, v, bloom);
+              const proj = project(p, yaw);
+
+              if (proj.x >= 0 && proj.x < cols && proj.y >= 0 && proj.y < rows) {
+                const idx = proj.y * cols + proj.x;
+                if (proj.depth < zbuf[idx]) {
+                  zbuf[idx] = proj.depth;
+                  const s = shade(n) * (0.35 + 0.65 * bloom);
+                  const ch = WORD[Math.abs(proj.x + proj.y * 3) % WORD.length];
+                  charGrid[idx] = ch;
+                  colorGrid[idx] = pink(s);
+                  shadeGrid[idx] = s;
+                }
+              }
             }
           }
         }
-      });
-      for (let i = 0; i < 55; i++) {
-        const a = i * 2.39996, r = Math.sqrt(i / 55) * 0.15;
-        pts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, z: -0.26, sh: 1, mid: true });
       }
+
+      // Жёлтая светящаяся сердцевинка внутри цветка
+      for (let i = 0; i < 36; i++) {
+        const a = i * 2.39996;
+        const rad = Math.sqrt(i / 36) * 0.09 * bloom;
+        const proj = project([Math.cos(a) * rad, Math.sin(a) * rad, 0.05], yaw);
+        if (proj.x >= 0 && proj.x < cols && proj.y >= 0 && proj.y < rows) {
+          const idx = proj.y * cols + proj.x;
+          if (proj.depth < zbuf[idx]) {
+            zbuf[idx] = proj.depth;
+            charGrid[idx] = '•';
+            colorGrid[idx] = 'rgb(245, 225, 110)';
+            shadeGrid[idx] = 1.0;
+          }
+        }
+      }
+
+      const fontSize = Math.round(cellH * 0.96);
+      ctx.font = `bold ${fontSize}px "Courier New", Courier, monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      const activeCells = [];
+
+      for (let y = 0; y < rows; y++) {
+        for (let x = 0; x < cols; x++) {
+          const idx = y * cols + x;
+          if (charGrid[idx]) {
+            const px = x * cellW + cellW / 2;
+            const py = y * cellH + cellH / 2;
+
+            if (shadeGrid[idx] > 0.72) {
+              ctx.shadowColor = 'rgba(255, 60, 145, 0.75)';
+              ctx.shadowBlur = 6;
+            } else {
+              ctx.shadowBlur = 0;
+            }
+
+            ctx.fillStyle = colorGrid[idx];
+            ctx.fillText(charGrid[idx], px, py);
+            activeCells.push({
+              x: px,
+              y: py,
+              vx: (Math.random() - 0.5) * 1.4,
+              vy: -Math.random() * 1.5 - 0.2,
+              phase: Math.random() * Math.PI * 2,
+              ch: charGrid[idx],
+              col: colorGrid[idx],
+              alpha: 1.0
+            });
+          }
+        }
+      }
+      ctx.shadowBlur = 0;
+      return activeCells;
     }
 
     function loop(now) {
-      if (!t0) t0 = now;
-      const el = (now - t0) / 1000;
-      ctx.fillStyle = '#020204';
+      // 15-секундный зацикленный цикл 1-в-1 как на видео (t = screen.time % 15)
+      const totalElapsed = (now - startTime) / 1000;
+      const t = totalElapsed % 15;
+
+      ctx.fillStyle = '#000000';
       ctx.fillRect(0, 0, w, h);
 
-      const rad = Math.min(w * 0.44, h * 0.33, 250), cx = w / 2, cy = h / 2 + 12;
-      const rb = Math.min(1, Math.max(0, (el - 0.2) / 3.8));
-      const bl = 1 - Math.pow(1 - rb, 3);
-      const yaw = el * 0.3, pitch = 0.62;
-      const cY = Math.cos(yaw), sY = Math.sin(yaw), cP = Math.cos(pitch), sP = Math.sin(pitch);
-      const cell = Math.max(9, Math.round(rad / 20)), fs = Math.max(10, Math.round(cell * 1.08));
-
-      ctx.font = `700 ${fs}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-
-      if (el < 10.6) {
-        const proj = [];
-        for (let i = 0; i < pts.length; i++) {
-          const p = pts[i], sc = 0.15 + 0.85 * bl;
-          const x = p.x * sc, y = p.y * sc, z = p.z * (0.3 + 0.7 * bl);
-          const rx = x * cY - y * sY, ry = x * sY + y * cY;
-          const ry2 = ry * cP - z * sP, rz2 = ry * sP + z * cP;
-          const per = 2.7 / (2.7 + rz2);
-          const gx = Math.round((cx + rx * rad * per) / cell);
-          const gy = Math.round((cy + ry2 * rad * per) / cell);
-          const ch = p.mid ? '✦' : WORD[((gy * 7 + gx) % WORD.length + WORD.length) % WORD.length];
-          const col = p.mid
-            ? `rgba(255,225,130,${bl})`
-            : `rgba(${Math.round(115 + 140 * Math.pow(p.sh, 0.75))},${Math.round(10 + 135 * Math.pow(p.sh, 2.1))},${Math.round(70 + 165 * Math.pow(p.sh, 1.2))},${bl})`;
-          proj.push({ sx: gx * cell, sy: gy * cell, rz2, col, ch, sh: p.sh });
-        }
-        proj.sort((a, b) => b.rz2 - a.rz2);
-        const seen = new Set(), vis = [];
-        for (let i = proj.length - 1; i >= 0; i--) {
-          const pt = proj[i], k = pt.sx + '_' + pt.sy;
-          if (seen.has(k)) continue;
-          seen.add(k); vis.push(pt);
-          ctx.shadowColor = pt.sh > 0.78 ? 'rgba(255,70,150,0.65)' : 'transparent';
-          ctx.shadowBlur = pt.sh > 0.78 ? 6 : 0;
-          ctx.fillStyle = pt.col;
-          ctx.fillText(pt.ch, pt.sx, pt.sy);
-        }
-        ctx.shadowBlur = 0;
-        if (el >= 10.3 && !dead) {
-          dead = true;
-          parts = vis.filter((_, idx) => idx % 2 === 0).map(pt => ({
-            x: pt.sx, y: pt.sy, vx: (Math.random() - 0.5) * 1.2, vy: -Math.random() * 1.5 - 0.3,
-            a: 0.95, col: pt.col, ch: pt.ch, ph: Math.random() * 6.28
-          }));
+      if (t < 10.6) {
+        dissolveInitialized = false;
+        const cells = renderFlower(t);
+        if (t >= 10.35 && !dissolveInitialized) {
+          particles = cells.filter((_, idx) => idx % 2 === 0);
+          dissolveInitialized = true;
         }
       } else {
-        let alive = 0;
-        for (let i = 0; i < parts.length; i++) {
-          const pt = parts[i];
-          if (pt.a <= 0.01) continue;
-          alive++;
-          pt.x += pt.vx + Math.sin(el * 2.8 + pt.ph) * 0.35;
-          pt.y += pt.vy; pt.a -= 0.009;
-          ctx.globalAlpha = Math.max(0, pt.a);
-          ctx.fillStyle = pt.col;
-          ctx.fillText(pt.ch, pt.x, pt.y);
+        // Оригинальная функция рассыпания (dissolve) с видео
+        const dt = t - 10.6;
+        const fontSize = Math.round(cellH * 0.96);
+        ctx.font = `bold ${fontSize}px "Courier New", Courier, monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          const alpha = Math.max(0, 1 - dt / 2.6);
+          if (alpha <= 0) continue;
+
+          p.x += p.vx;
+          p.y += p.vy + Math.sin(t * 3 + p.phase) * 0.45;
+
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = p.col;
+          ctx.fillText(p.ch, p.x, p.y);
         }
         ctx.globalAlpha = 1;
-        if (!alive) hint.classList.add('show');
       }
+
       requestAnimationFrame(loop);
     }
 
-    document.body.addEventListener('click', () => { if (dead) init(); });
-    init();
     requestAnimationFrame(loop);
   </script>
 </body>
